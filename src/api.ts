@@ -1,7 +1,6 @@
 import type { Booking, BookingInput } from '../shared/booking.ts';
-import { parseBookings } from '../shared/booking.ts';
+import { parseBookings, isBooking } from '../shared/booking.ts';
 
-// Ошибка ответа API: статус и код из тела { error: { code, message } }.
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -12,24 +11,22 @@ export class ApiError extends Error {
   }
 }
 
-// Готовый транспорт. Возвращает тело успешного ответа как unknown.
-// При отказе сети выбрасывает Error, при HTTP-ошибке — ApiError.
 export async function request(path: string, options?: RequestInit): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(path, options);
   } catch {
-    throw new Error('Нет связи с сервером. Проверьте API и повторите действие вручную.');
+    throw new Error('Нет связи с сервером.');
   }
   const text = await response.text();
   let body: unknown = null;
-  try { body = JSON.parse(text); } catch { /* Прокси может вернуть ответ не в формате JSON. */ }
+  try { body = JSON.parse(text); } catch { /* ignore */ }
   if (!response.ok) {
     const error = typeof body === 'object' && body !== null && 'error' in body ? body.error : null;
     const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
       ? error.code : 'HTTP';
     const message = typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string'
-      ? error.message : `Ошибка HTTP ${response.status}. Проверьте терминал API.`;
+      ? error.message : `Ошибка HTTP ${response.status}.`;
     throw new ApiError(response.status, code, message);
   }
   return body;
@@ -39,11 +36,22 @@ export async function getBookings(): Promise<Booking[]> {
   return parseBookings(await request('/api/bookings'));
 }
 
-// HW-Б4: запросы по контракту API из assignment.md.
-export async function createBooking(_input: BookingInput): Promise<Booking> {
-  throw new Error('Создание заявки ещё не подключено.');
+export async function createBooking(input: BookingInput): Promise<Booking> {
+  const data = await request('/api/bookings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input)
+  });
+  if (!isBooking(data)) throw new Error('Сервер вернул неверные данные.');
+  return data;
 }
 
-export async function cancelBooking(_id: string): Promise<Booking> {
-  throw new Error('Отмена заявки ещё не подключена.');
+export async function cancelBooking(id: string): Promise<Booking> {
+  const data = await request(`/api/bookings/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'cancelled' })
+  });
+  if (!isBooking(data)) throw new Error('Сервер вернул неверные данные.');
+  return data;
 }
