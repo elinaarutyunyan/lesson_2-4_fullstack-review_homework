@@ -3,8 +3,19 @@ import { store } from './store.ts';
 import { HttpError } from './http.ts';
 import { getFreeSeats } from '../shared/availability.ts';
 
-export async function listBookings(_url: URL): Promise<Booking[]> {
-  return store.list();
+export async function listBookings(url: URL): Promise<Booking[]> {
+  const slots = url.searchParams.getAll('slot');
+  if (slots.length > 1) {
+    throw new HttpError(400, 'INVALID_FILTER', 'Можно указать только один сеанс.');
+  }
+  const slot = slots[0];
+  if (slot !== undefined && slot !== 'morning' && slot !== 'evening') {
+    throw new HttpError(400, 'INVALID_FILTER', 'Неверный сеанс в фильтре.');
+  }
+
+  const all = await store.list();
+  if (!slot) return all;
+  return all.filter((b) => b.slot === slot);
 }
 
 export async function createBooking(body: unknown): Promise<Booking> {
