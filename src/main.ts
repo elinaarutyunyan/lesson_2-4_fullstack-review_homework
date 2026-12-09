@@ -1,25 +1,26 @@
 import './style.css';
 import logoUrl from './workshop.svg';
-import type { Booking } from '../shared/booking.ts';
+import type { Booking, BookingInput, Slot } from '../shared/booking.ts';
 import { SLOT_CAPACITY } from '../shared/slots.ts';
 import { getFreeSeats } from '../shared/availability.ts';
-import { getBookings } from './api.ts';
+import { getBookings, createBooking, cancelBooking } from './api.ts';
 import { BookingCard } from './components/booking-card.ts';
 
 function find<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
-  if (!element) throw new Error(`Проверьте index.html: не найден ${selector}`);
+  if (!element) throw new Error(`Не найден ${selector}`);
   return element;
 }
 
 const logo = find<HTMLImageElement>('#logo');
 const form = find<HTMLFormElement>('#form');
-const submit = find<HTMLButtonElement>('#submit');
+const submitBtn = find<HTMLButtonElement>('#submit');
 const refresh = find<HTMLButtonElement>('#refresh');
 const message = find<HTMLParagraphElement>('#message');
 const list = find<HTMLDivElement>('#list');
 const freeMorning = find<HTMLSpanElement>('#free-morning');
 const freeEvening = find<HTMLSpanElement>('#free-evening');
+
 logo.src = logoUrl;
 find<HTMLSpanElement>('#capacity-morning').textContent = String(SLOT_CAPACITY.morning);
 find<HTMLSpanElement>('#capacity-evening').textContent = String(SLOT_CAPACITY.evening);
@@ -50,7 +51,7 @@ function render(): void {
 function setBusy(value: boolean): void {
   busy = value;
   refresh.disabled = value;
-  submit.disabled = value;
+  submitBtn.disabled = value;
 }
 
 async function loadBookings(): Promise<void> {
@@ -62,28 +63,70 @@ async function loadBookings(): Promise<void> {
     render();
     show(`Заявок: ${bookings.length}.`);
   } catch (error) {
-    show(`Не удалось обновить список. ${reason(error)} Показаны последние полученные данные.`, true);
+    show(`Не удалось обновить список. ${reason(error)}`, true);
   } finally {
     setBusy(false);
   }
 }
 
 async function submitBooking(): Promise<void> {
-  show('Создание заявки ещё не подключено. Требования — в assignment.md.', true);
+  const formData = new FormData(form);
+  const name = formData.get('name');
+  const seatsRaw = formData.get('seats');
+  const slotRaw = formData.get('slot');
+
+  if (typeof name !== 'string' || name.trim() === '') {
+    show('Укажите имя.', true);
+    return;
+  }
+  const seats = Number(seatsRaw);
+  if (!Number.isInteger(seats) || seats < 1 || seats > 4) {
+    show('Мест от 1 до 4.', true);
+    return;
+  }
+  if (slotRaw !== 'morning' && slotRaw !== 'evening') {
+    show('Выберите сеанс.', true);
+    return;
+  }
+
+  const input: BookingInput = { name: name.trim(), seats, slot: slotRaw as Slot };
+
+  setBusy(true);
+  show('Отправляем...');
+  try {
+    await createBooking(input);
+    bookings = await getBookings();
+    render();
+    form.reset();
+    show('Заявка создана.');
+  } catch (error) {
+    show(`Ошибка: ${reason(error)}`, true);
+  } finally {
+    setBusy(false);
+  }
 }
 
-async function cancel(_id: string): Promise<void> {
-  show('Отмена ещё не подключена. Требования — в assignment.md.', true);
+async function cancel(id: string): Promise<void> {
+  if (busy) return;
+  setBusy(true);
+  show('Отменяем...');
+  try {
+    await cancelBooking(id);
+    bookings = await getBookings();
+    render();
+    show('Заявка отменена.');
+  } catch (error) {
+    show(`Ошибка отмены: ${reason(error)}`, true);
+  } finally {
+    setBusy(false);
+  }
 }
 
-form.addEventListener('submit', (event) => {
-  event.preventDefault();
-  if (!busy) void submitBooking();
-});
+form.addEventListener('submit', (e) => { e.preventDefault(); if (!busy) void submitBooking(); });
 list.addEventListener('booking-refresh', () => { void loadBookings(); });
-list.addEventListener('booking-cancel', (event) => {
-  if (event instanceof CustomEvent && typeof event.detail?.id === 'string') {
-    void cancel(event.detail.id);
+list.addEventListener('booking-cancel', (e) => {
+  if (e instanceof CustomEvent && typeof e.detail?.id === 'string') {
+    void cancel(e.detail.id);
   }
 });
 refresh.addEventListener('click', () => { void loadBookings(); });
