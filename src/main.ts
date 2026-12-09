@@ -2,6 +2,7 @@ import './style.css';
 import logoUrl from './workshop.svg';
 import type { Booking } from '../shared/booking.ts';
 import { SLOT_CAPACITY } from '../shared/slots.ts';
+import { getFreeSeats } from '../shared/availability.ts';
 import { getBookings } from './api.ts';
 import { BookingCard } from './components/booking-card.ts';
 
@@ -23,7 +24,6 @@ logo.src = logoUrl;
 find<HTMLSpanElement>('#capacity-morning').textContent = String(SLOT_CAPACITY.morning);
 find<HTMLSpanElement>('#capacity-evening').textContent = String(SLOT_CAPACITY.evening);
 
-// Последние полученные данные сервера. При отказе они остаются на странице.
 let bookings: Booking[] = [];
 let busy = false;
 
@@ -43,9 +43,8 @@ function render(): void {
     card.booking = booking;
     list.append(card);
   }
-  // HW-Б1: покажите свободные места обоих сеансов через shared/availability.ts.
-  freeMorning.textContent = '—';
-  freeEvening.textContent = '—';
+  freeMorning.textContent = String(getFreeSeats(bookings, 'morning'));
+  freeEvening.textContent = String(getFreeSeats(bookings, 'evening'));
 }
 
 function setBusy(value: boolean): void {
@@ -69,12 +68,10 @@ async function loadBookings(): Promise<void> {
   }
 }
 
-// HW-Б4: прочитать форму, отправить POST, обновить список и форму.
 async function submitBooking(): Promise<void> {
   show('Создание заявки ещё не подключено. Требования — в assignment.md.', true);
 }
 
-// HW-Б4: отправить PATCH по событию booking-cancel и обновить карточку.
 async function cancel(_id: string): Promise<void> {
   show('Отмена ещё не подключена. Требования — в assignment.md.', true);
 }
@@ -84,5 +81,11 @@ form.addEventListener('submit', (event) => {
   if (!busy) void submitBooking();
 });
 list.addEventListener('booking-refresh', () => { void loadBookings(); });
+list.addEventListener('booking-cancel', (event) => {
+  if (event instanceof CustomEvent && typeof event.detail?.id === 'string') {
+    void cancel(event.detail.id);
+  }
+});
 refresh.addEventListener('click', () => { void loadBookings(); });
+
 void loadBookings();

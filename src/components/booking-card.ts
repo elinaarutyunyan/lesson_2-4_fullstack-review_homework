@@ -1,4 +1,5 @@
 import type { Booking } from '../../shared/booking.ts';
+import { SLOT_LABELS } from '../../shared/slots.ts';
 
 export class BookingCard extends HTMLElement {
   private heading = document.createElement('h2');
@@ -23,11 +24,12 @@ export class BookingCard extends HTMLElement {
     root.append(style, this.heading, this.detail, this.button);
   }
 
-  // HW-Б1: покажите сеанс заявки.
   set booking(value: Booking) {
     this.bookingId = value.id;
     this.heading.textContent = value.name;
-    this.detail.textContent = `${value.seats} участн. Статус: ${value.status}`;
+    const slotLabel = SLOT_LABELS[value.slot];
+    const statusLabel = value.status === 'cancelled' ? 'Отменена' : value.status;
+    this.detail.textContent = `${slotLabel} · ${value.seats} участн. Статус: ${statusLabel}`;
   }
 
   private handleRefresh = () => {
@@ -37,7 +39,6 @@ export class BookingCard extends HTMLElement {
     }));
   };
 
-  // HW-Б4: кнопка «Отменить» и событие booking-cancel с id заявки.
   connectedCallback() {
     this.button.addEventListener('click', this.handleRefresh);
   }
